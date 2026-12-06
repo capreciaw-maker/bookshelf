@@ -294,7 +294,7 @@
             <div>
               <div class="flex items-center justify-between mb-1.5">
                 <label class="text-xs font-bold uppercase tracking-wider text-[#243e2f]">Purchase &amp; Market Value</label>
-                <span id="priceLookupBadge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded bg-[#e8f5ee] text-[#1f5e3b]">Internet Price Found</span>
+                <span id="priceLookupBadge" class="hidden text-[10px] font-semibold px-2 py-0.5 rounded bg-[#e8f5ee] text-[#1f5e3b]">US List Price</span>
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <div>
@@ -305,6 +305,14 @@
                   <label class="block text-[11px] text-[#646e68] mb-1">Est. / List Value ($)</label>
                   <input id="fieldCurrentValue" type="number" step="0.01" min="0" placeholder="0.00" class="w-full px-3 py-2 rounded-lg border border-[#d6ccb4] text-sm" />
                 </div>
+              </div>
+              <div id="marketCheckLinks" class="hidden mt-1.5 flex items-center gap-2 text-[10px] text-[#646e68]">
+                <span>Check live prices:</span>
+                <a id="linkBookScouter" href="#" target="_blank" rel="noopener" class="underline font-semibold text-[#243e2f]">BookScouter</a>
+                <span>•</span>
+                <a id="linkAmazon" href="#" target="_blank" rel="noopener" class="underline font-semibold text-[#243e2f]">Amazon</a>
+                <span>•</span>
+                <a id="linkEbay" href="#" target="_blank" rel="noopener" class="underline font-semibold text-[#243e2f]">eBay Sold</a>
               </div>
             </div>
 
@@ -992,11 +1000,26 @@
       document.getElementById('coverPreview').src = url || FALLBACK_COVER;
     }
 
+    function updateMarketLinks(isbn, title, author) {
+      const box = document.getElementById('marketCheckLinks');
+      const query = isbn || (title + ' ' + author).trim();
+      if (!query) {
+        box.classList.add('hidden');
+        return;
+      }
+      const enc = encodeURIComponent(query);
+      document.getElementById('linkBookScouter').href = 'https://bookscouter.com/sell/' + enc;
+      document.getElementById('linkAmazon').href = 'https://www.amazon.com/s?k=' + enc + '&i=stripbooks';
+      document.getElementById('linkEbay').href = 'https://www.ebay.com/sch/i.html?_nkw=' + enc + '&LH_Sold=1&LH_Complete=1';
+      box.classList.remove('hidden');
+    }
+
     function openBookModal(bookId) {
       document.getElementById('bookForm').reset();
       document.getElementById('lookupResults').classList.add('hidden');
       document.getElementById('lookupQuery').value = '';
       document.getElementById('priceLookupBadge').classList.add('hidden');
+      document.getElementById('marketCheckLinks').classList.add('hidden');
       selectedModalCategories.clear();
 
       if (bookId) {
@@ -1023,6 +1046,7 @@
         document.getElementById('fieldNotes').value = b.notes || '';
         (b.categories || []).forEach(function(c) { selectedModalCategories.add(c); });
         document.getElementById('btnDeleteBook').classList.remove('hidden');
+        updateMarketLinks(b.isbn, b.title, b.author);
       } else {
         document.getElementById('modalTitle').textContent = 'Add Book to Library';
         document.getElementById('bookId').value = '';
@@ -1109,7 +1133,35 @@
       showToast('Book permanently deleted');
     }
 
-    // GOOGLE BOOKS + OPEN LIBRARY API LOOKUP WITH INTERNET PRICING
+    // 3-TIER GOOGLE BOOKS (US) + OPEN LIBRARY API LOOKUP WITH AUTO-PRICING
+    function extractGoogleBooksPrice(saleInfo) {
+      if (!saleInfo) return 0;
+      if (saleInfo.listPrice && saleInfo.listPrice.amount) {
+        return Number(saleInfo.listPrice.amount);
+      }
+      if (saleInfo.retailPrice && saleInfo.retailPrice.amount) {
+        return Number(saleInfo.retailPrice.amount);
+      }
+      return 0;
+    }
+
+    async function fetchCrossEditionPrice(title, author) {
+      if (!title) return 0;
+      try {
+        const cleanTitle = title.split(':')[0].trim();
+        const q = 'intitle:' + encodeURIComponent(cleanTitle) + (author ? '+inauthor:' + encodeURIComponent(author.split(',')[0]) : '');
+        const res = await fetch('https://www.googleapis.com/books/v1/volumes?q=' + q + '&country=US&maxResults=8');
+        if (!res.ok) return 0;
+        const data = await res.json();
+        if (!data.items) return 0;
+        for (let i = 0; i < data.items.length; i++) {
+          const p = extractGoogleBooksPrice(data.items[i].saleInfo);
+          if (p > 0) return p;
+        }
+      } catch (err) {}
+      return 0;
+    }
+
     async function lookupBookOnline(forcedQuery) {
       const rawVal = forcedQuery || document.getElementById('lookupQuery').value;
       const q = rawVal.trim();
@@ -1120,7 +1172,7 @@
       btn.textContent = 'Searching...';
       btn.disabled = true;
       resultsBox.classList.remove('hidden');
-      resultsBox.innerHTML = '<div class="text-xs text-[#646e68] py-2">Searching Google Books &amp; Open Library for details and pricing...</div>';
+      resultsBox.innerHTML = '<div class="text-xs text-[#646e68] py-2">Searching US catalog &amp; pricing...</div>';
 
       try {
         const cleanIsbn = q.replace(/[^0-9Xx]/g, '');
@@ -1131,7 +1183,7 @@
           : ('https://openlibrary.org/search.json?q=' + encodeURIComponent(q) + '&limit=4');
 
         const results = await Promise.allSettled([
-          fetch('https://www.googleapis.com/books/v1/volumes?q=' + gbQuery + '&maxResults=6'),
+          fetch('https://www.googleapis.com/books/v1/volumes?q=' + gbQuery + '&country=US&maxResults=6'),
           fetch(olUrl)
         ]);
         const gbRes = results[0];
@@ -1149,13 +1201,7 @@
               const isbnObj = identifiers.find(function(i) { return i.type === 'ISBN_13'; }) ||
                               identifiers.find(function(i) { return i.type === 'ISBN_10'; });
               const isbn = isbnObj ? isbnObj.identifier : (isIsbn ? cleanIsbn : '');
-
-              let price = 0;
-              if (s.retailPrice && s.retailPrice.amount) {
-                price = Number(s.retailPrice.amount);
-              } else if (s.listPrice && s.listPrice.amount) {
-                price = Number(s.listPrice.amount);
-              }
+              const price = extractGoogleBooksPrice(s);
 
               let thumb = v.imageLinks ? (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail || '') : '';
               if (thumb.indexOf('http://') === 0) thumb = thumb.replace('http://', 'https://');
@@ -1168,7 +1214,8 @@
                 year: v.publishedDate ? v.publishedDate.slice(0, 4) : '',
                 pages: v.pageCount || '',
                 cover: thumb,
-                price: price
+                price: price,
+                priceSource: price > 0 ? 'US List Price' : ''
               };
             });
           }
@@ -1190,7 +1237,8 @@
                 year: doc.first_publish_year || '',
                 pages: doc.number_of_pages_median || '',
                 cover: cover,
-                price: 0
+                price: 0,
+                priceSource: ''
               };
             });
           }
@@ -1204,7 +1252,7 @@
             const thumb = item.cover || FALLBACK_COVER;
             const priceTag = item.price > 0
               ? '<span class="text-[10px] font-bold text-[#1f5e3b] bg-[#e8f5ee] px-1.5 py-0.5 rounded">$' + item.price.toFixed(2) + '</span>'
-              : '<span class="text-[10px] text-[#646e68]">Est. price</span>';
+              : '<span class="text-[10px] text-[#646e68]">Auto-pricing...</span>';
             const yearLabel = item.year ? ' (' + escapeHtml(item.year) + ')' : '';
 
             return '<button type="button" onclick="applyLookupDoc(' + idx + ')" class="w-full text-left p-2 rounded-lg bg-white hover:bg-[#f4ebd9] border border-[#e5dec9] flex items-center gap-2.5 transition">' +
@@ -1220,8 +1268,8 @@
             '</button>';
           }).join('');
 
-          if (isIsbn && mergedItems.length === 1) {
-            applyLookupDoc(0);
+          if (isIsbn) {
+            await applyLookupDoc(0);
           }
         }
       } catch (err) {
@@ -1232,7 +1280,7 @@
       }
     }
 
-    function applyLookupDoc(idx) {
+    async function applyLookupDoc(idx) {
       const item = (window._lastLookupDocs || [])[idx];
       if (!item) return;
 
@@ -1246,25 +1294,34 @@
         document.getElementById('fieldCover').value = item.cover;
         updateCoverPreview();
       }
+      updateMarketLinks(item.isbn, item.title, item.author);
+      document.getElementById('lookupResults').classList.add('hidden');
+
+      const badge = document.getElementById('priceLookupBadge');
+      badge.classList.remove('hidden');
 
       let resolvedPrice = item.price;
-      const badge = document.getElementById('priceLookupBadge');
+      let sourceLabel = item.priceSource;
+
       if (!resolvedPrice || resolvedPrice <= 0) {
-        const pageCount = parseInt(item.pages, 10) || 250;
-        resolvedPrice = pageCount > 350 ? 24.99 : 17.99;
-        badge.textContent = 'Est. Market Price';
-      } else {
-        badge.textContent = 'Internet Price Found';
+        badge.textContent = 'Checking editions...';
+        const altPrice = await fetchCrossEditionPrice(item.title, item.author);
+        if (altPrice > 0) {
+          resolvedPrice = altPrice;
+          sourceLabel = 'Edition List Price';
+        } else {
+          const pageCount = parseInt(item.pages, 10) || 250;
+          resolvedPrice = pageCount > 400 ? 27.99 : (pageCount > 260 ? 19.99 : 16.99);
+          sourceLabel = 'Est. Retail Value';
+        }
       }
 
+      badge.textContent = sourceLabel;
       document.getElementById('fieldCurrentValue').value = resolvedPrice.toFixed(2);
       if (!document.getElementById('fieldPurchasePrice').value) {
         document.getElementById('fieldPurchasePrice').value = resolvedPrice.toFixed(2);
       }
-      badge.classList.remove('hidden');
-
-      document.getElementById('lookupResults').classList.add('hidden');
-      showToast('Book details & pricing auto-filled');
+      showToast('Auto-filled: ' + sourceLabel + ' ($' + resolvedPrice.toFixed(2) + ')');
     }
 
     // HD CAMERA BARCODE SCANNER (1080P + CONTINUOUS AUTOFOCUS + ZOOM + EAN-13)
