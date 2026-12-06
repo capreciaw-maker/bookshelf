@@ -75,11 +75,18 @@
       </div>
 
       <div class="flex items-center gap-1.5">
-        <button type="button" onclick="openScannerModal()" title="Scan ISBN Barcode" class="px-2.5 py-2 rounded-lg bg-[#355844] hover:bg-[#416b53] text-[#f4ebd9] text-xs font-medium flex items-center gap-1.5 transition">
+        <button type="button" onclick="openBatchModal()" title="Batch Scan Multiple Books" class="px-2.5 py-2 rounded-lg bg-[#355844] hover:bg-[#416b53] text-[#f4ebd9] text-xs font-medium flex items-center gap-1.5 transition border border-[#e2be79]/40">
+          <svg class="w-4 h-4 text-[#e2be79]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h10m6 0v6m-3-3h6" />
+          </svg>
+          <span>Batch Scan</span>
+        </button>
+
+        <button type="button" onclick="openScannerModal(false)" title="Scan Single ISBN Barcode" class="px-2.5 py-2 rounded-lg bg-[#355844] hover:bg-[#416b53] text-[#f4ebd9] text-xs font-medium flex items-center gap-1.5 transition">
           <svg class="w-4 h-4 text-[#e2be79]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10" />
           </svg>
-          <span class="hidden sm:inline">Scan ISBN</span>
+          <span class="hidden sm:inline">Scan</span>
         </button>
 
         <button type="button" onclick="openBackupModal()" title="Cloud Sync & Backup" class="p-2 rounded-lg bg-[#355844] hover:bg-[#416b53] text-[#f4ebd9] transition">
@@ -92,7 +99,7 @@
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
           </svg>
-          <span>Add Book</span>
+          <span class="hidden sm:inline">Add Book</span>
         </button>
       </div>
     </div>
@@ -384,7 +391,7 @@
     </div>
   </div>
 
-  <!-- HD BARCODE SCANNER MODAL -->
+  <!-- SINGLE BARCODE SCANNER MODAL -->
   <div id="scannerModal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-[#e5dec9]">
       <div class="px-4 py-3 bg-[#243e2f] text-[#f4ebd9] flex items-center justify-between">
@@ -399,15 +406,123 @@
         <div id="reader" class="w-full rounded-xl overflow-hidden bg-black min-h-[260px]"></div>
         <p id="scannerStatus" class="text-xs text-[#646e68] mt-3">Hold the ISBN barcode 6–8 inches from the camera inside the box.</p>
         <div class="mt-3 flex items-center justify-center gap-2">
-          <button type="button" id="btnScannerZoom" onclick="toggleScannerZoom()" class="hidden px-3.5 py-2 rounded-xl bg-[#243e2f] text-white text-xs font-semibold">
+          <button type="button" id="btnScannerZoom" onclick="toggleScannerZoom('reader', 'btnScannerZoom')" class="hidden px-3.5 py-2 rounded-xl bg-[#243e2f] text-white text-xs font-semibold">
             2x Zoom: Off
           </button>
-          <button type="button" onclick="refocusScannerCamera()" class="px-3.5 py-2 rounded-xl bg-[#f4ebd9] border border-[#d6ccb4] text-[#243e2f] text-xs font-semibold">
+          <button type="button" onclick="refocusScannerCamera('reader')" class="px-3.5 py-2 rounded-xl bg-[#f4ebd9] border border-[#d6ccb4] text-[#243e2f] text-xs font-semibold">
             Refocus
           </button>
           <button type="button" onclick="closeScannerModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-[#1f2421] text-xs font-semibold">
             Close
           </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BATCH SCANNER MODAL -->
+  <div id="batchModal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white w-full max-w-lg rounded-t-2xl sm:rounded-2xl shadow-2xl max-h-[94vh] flex flex-col overflow-hidden border border-[#e5dec9]">
+      <div class="px-4 py-3 bg-[#243e2f] text-[#f4ebd9] flex items-center justify-between">
+        <div>
+          <h3 class="font-serif-display text-xl font-bold leading-none">Batch Scan Stack</h3>
+          <p class="text-[11px] text-[#c7d3cc] mt-0.5">Scan multiple books continuously into one location</p>
+        </div>
+        <button type="button" onclick="closeBatchModal()" class="p-1 rounded-lg hover:bg-white/10">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-4 flex-1">
+        <!-- Step 1: Shared Batch Defaults -->
+        <div id="batchSetupPanel" class="space-y-4">
+          <div class="bg-[#f7f3eb] p-3.5 rounded-xl border border-[#e5dec9] space-y-3">
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-[#243e2f] mb-1">1. Shared Physical Location</label>
+              <input id="batchShelfInput" type="text" list="shelfSuggestions" value="Home" placeholder="Select or type location..." class="w-full px-3 py-2 rounded-lg bg-white border border-[#d6ccb4] text-sm focus:outline-none focus:border-[#243e2f]" />
+              <div class="flex flex-wrap gap-1.5 mt-2">
+                <button type="button" onclick="setBatchShelf('Home')" class="text-[11px] px-2.5 py-1 rounded-md bg-white hover:bg-[#f4ebd9] text-[#243e2f] font-medium border border-[#d6ccb4]">Home</button>
+                <button type="button" onclick="setBatchShelf('Classroom')" class="text-[11px] px-2.5 py-1 rounded-md bg-white hover:bg-[#f4ebd9] text-[#243e2f] font-medium border border-[#d6ccb4]">Classroom</button>
+                <button type="button" onclick="setBatchShelf('8th Period')" class="text-[11px] px-2.5 py-1 rounded-md bg-white hover:bg-[#f4ebd9] text-[#243e2f] font-medium border border-[#d6ccb4]">8th Period</button>
+                <button type="button" onclick="setBatchShelf('Ortiz Books')" class="text-[11px] px-2.5 py-1 rounded-md bg-white hover:bg-[#f4ebd9] text-[#243e2f] font-medium border border-[#d6ccb4]">Ortiz Books</button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-[#243e2f] mb-1">2. Shared Acquisition Status</label>
+              <select id="batchBuyStatus" class="w-full px-3 py-2 rounded-lg bg-white border border-[#d6ccb4] text-xs font-medium">
+                <option value="OWNED">Owned (In Library)</option>
+                <option value="BUY_HIGH">Should Buy: High Priority</option>
+                <option value="BUY_MAYBE">Should Buy: Maybe / Deal</option>
+                <option value="BORROWED">Borrowed / Read Only</option>
+              </select>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-xs font-bold uppercase tracking-wider text-[#243e2f]">3. Shared Categories (Optional)</label>
+                <span class="text-[11px] text-[#646e68]">Applies to all books in batch</span>
+              </div>
+              <div id="batchCategoryChips" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <label class="flex items-center gap-2 pt-1 cursor-pointer">
+              <input id="batchSkipDuplicates" type="checkbox" checked class="w-4 h-4 accent-[#243e2f] rounded" />
+              <span class="text-xs font-medium text-[#1f2421]">Skip duplicate ISBNs already in my library</span>
+            </label>
+          </div>
+
+          <button type="button" onclick="startBatchScanning()" class="w-full py-3 px-4 rounded-xl bg-[#b88a3b] hover:bg-[#a67a2e] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 transition">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10" />
+            </svg>
+            <span>Start Continuous Camera</span>
+          </button>
+        </div>
+
+        <!-- Step 2: Active Continuous Scanner & Session Feed -->
+        <div id="batchActivePanel" class="hidden space-y-3">
+          <div class="flex items-center justify-between bg-[#f7f3eb] px-3 py-2 rounded-xl border border-[#e5dec9] text-xs">
+            <div>
+              <span class="text-[#646e68]">Location:</span>
+              <strong id="batchActiveLocationLabel" class="text-[#243e2f]">Home</strong>
+            </div>
+            <div class="px-2.5 py-0.5 rounded-full bg-[#243e2f] text-[#f4ebd9] font-bold">
+              <span id="batchCountBadge">0</span> Scanned
+            </div>
+          </div>
+
+          <div class="relative">
+            <div id="batchReader" class="w-full rounded-xl overflow-hidden bg-black min-h-[230px]"></div>
+            <div id="batchFlashBanner" class="hidden absolute bottom-2 left-2 right-2 px-3 py-2 rounded-lg bg-[#166534]/95 text-white text-xs font-semibold shadow-lg text-center"></div>
+          </div>
+
+          <p id="batchScannerStatus" class="text-xs text-center text-[#646e68]">Ready — hold each barcode in front of the lens one after another.</p>
+
+          <div class="flex items-center justify-center gap-2">
+            <button type="button" id="btnBatchZoom" onclick="toggleScannerZoom('batchReader', 'btnBatchZoom')" class="hidden px-3 py-2 rounded-xl bg-[#243e2f] text-white text-xs font-semibold">
+              2x Zoom: Off
+            </button>
+            <button type="button" onclick="refocusScannerCamera('batchReader')" class="px-3 py-2 rounded-xl bg-[#f4ebd9] border border-[#d6ccb4] text-[#243e2f] text-xs font-semibold">
+              Refocus
+            </button>
+            <button type="button" id="btnUndoBatch" onclick="undoLastBatchBook()" class="hidden px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+              Undo Last
+            </button>
+            <button type="button" onclick="closeBatchModal()" class="px-4 py-2 rounded-xl bg-[#b88a3b] text-white text-xs font-bold shadow-sm">
+              Done
+            </button>
+          </div>
+
+          <!-- Live Scanned Stack List -->
+          <div class="border-t border-[#e5dec9] pt-2.5">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-[#243e2f] mb-1.5">Books Added This Session</div>
+            <div id="batchSessionList" class="space-y-1.5 max-h-40 overflow-y-auto text-xs">
+              <div class="text-[#646e68] italic py-2 text-center">No books scanned yet...</div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -567,6 +682,13 @@
     let pendingDeleteBookId = null;
     let scannerZoomed = false;
 
+    // Batch scanner state
+    let batchSelectedCategories = new Set();
+    let batchSessionBooks = [];
+    let batchLastScannedCode = '';
+    let batchLastScanTime = 0;
+    let batchProcessingLock = false;
+
     function escapeHtml(str) {
       return String(str == null ? '' : str)
         .replace(/&/g, '&amp;')
@@ -574,6 +696,26 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function playScanBeep(isWarning) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = isWarning ? 340 : 880;
+        gain.gain.value = 0.12;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        setTimeout(function() {
+          osc.stop();
+          ctx.close();
+        }, isWarning ? 220 : 120);
+      } catch (e) {}
     }
 
     function getCloudUrl() {
@@ -1162,6 +1304,79 @@
       return 0;
     }
 
+    async function lookupBookMetadata(q) {
+      const cleanIsbn = q.replace(/[^0-9Xx]/g, '');
+      const isIsbn = cleanIsbn.length === 10 || cleanIsbn.length === 13;
+      const gbQuery = isIsbn ? ('isbn:' + cleanIsbn) : encodeURIComponent(q);
+      const olUrl = isIsbn
+        ? ('https://openlibrary.org/search.json?isbn=' + cleanIsbn + '&limit=4')
+        : ('https://openlibrary.org/search.json?q=' + encodeURIComponent(q) + '&limit=4');
+
+      const results = await Promise.allSettled([
+        fetch('https://www.googleapis.com/books/v1/volumes?q=' + gbQuery + '&country=US&maxResults=6'),
+        fetch(olUrl)
+      ]);
+      const gbRes = results[0];
+      const olRes = results[1];
+
+      let mergedItems = [];
+
+      if (gbRes.status === 'fulfilled' && gbRes.value.ok) {
+        const gbData = await gbRes.value.json();
+        if (gbData.items && gbData.items.length > 0) {
+          mergedItems = gbData.items.map(function(item) {
+            const v = item.volumeInfo || {};
+            const s = item.saleInfo || {};
+            const identifiers = v.industryIdentifiers || [];
+            const isbnObj = identifiers.find(function(i) { return i.type === 'ISBN_13'; }) ||
+                            identifiers.find(function(i) { return i.type === 'ISBN_10'; });
+            const isbn = isbnObj ? isbnObj.identifier : (isIsbn ? cleanIsbn : '');
+            const price = extractGoogleBooksPrice(s);
+
+            let thumb = v.imageLinks ? (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail || '') : '';
+            if (thumb.indexOf('http://') === 0) thumb = thumb.replace('http://', 'https://');
+
+            return {
+              title: v.title || 'Untitled',
+              author: v.authors ? v.authors.join(', ') : 'Unknown Author',
+              isbn: isbn,
+              publisher: v.publisher || '',
+              year: v.publishedDate ? v.publishedDate.slice(0, 4) : '',
+              pages: v.pageCount || '',
+              cover: thumb,
+              price: price,
+              priceSource: price > 0 ? 'US List Price' : ''
+            };
+          });
+        }
+      }
+
+      if (mergedItems.length === 0 && olRes.status === 'fulfilled' && olRes.value.ok) {
+        const olData = await olRes.value.json();
+        if (olData.docs && olData.docs.length > 0) {
+          mergedItems = olData.docs.map(function(doc) {
+            const isbn = (doc.isbn && doc.isbn[0]) || (isIsbn ? cleanIsbn : '');
+            const cover = doc.cover_i
+              ? ('https://covers.openlibrary.org/b/id/' + doc.cover_i + '-L.jpg')
+              : (isbn ? ('https://covers.openlibrary.org/b/isbn/' + isbn + '-L.jpg') : '');
+            return {
+              title: doc.title || 'Untitled',
+              author: doc.author_name ? doc.author_name.join(', ') : 'Unknown Author',
+              isbn: isbn,
+              publisher: doc.publisher ? doc.publisher[0] : '',
+              year: doc.first_publish_year || '',
+              pages: doc.number_of_pages_median || '',
+              cover: cover,
+              price: 0,
+              priceSource: ''
+            };
+          });
+        }
+      }
+
+      return { items: mergedItems, isIsbn: isIsbn, cleanIsbn: cleanIsbn };
+    }
+
     async function lookupBookOnline(forcedQuery) {
       const rawVal = forcedQuery || document.getElementById('lookupQuery').value;
       const q = rawVal.trim();
@@ -1175,74 +1390,8 @@
       resultsBox.innerHTML = '<div class="text-xs text-[#646e68] py-2">Searching US catalog &amp; pricing...</div>';
 
       try {
-        const cleanIsbn = q.replace(/[^0-9Xx]/g, '');
-        const isIsbn = cleanIsbn.length === 10 || cleanIsbn.length === 13;
-        const gbQuery = isIsbn ? ('isbn:' + cleanIsbn) : encodeURIComponent(q);
-        const olUrl = isIsbn
-          ? ('https://openlibrary.org/search.json?isbn=' + cleanIsbn + '&limit=4')
-          : ('https://openlibrary.org/search.json?q=' + encodeURIComponent(q) + '&limit=4');
-
-        const results = await Promise.allSettled([
-          fetch('https://www.googleapis.com/books/v1/volumes?q=' + gbQuery + '&country=US&maxResults=6'),
-          fetch(olUrl)
-        ]);
-        const gbRes = results[0];
-        const olRes = results[1];
-
-        let mergedItems = [];
-
-        if (gbRes.status === 'fulfilled' && gbRes.value.ok) {
-          const gbData = await gbRes.value.json();
-          if (gbData.items && gbData.items.length > 0) {
-            mergedItems = gbData.items.map(function(item) {
-              const v = item.volumeInfo || {};
-              const s = item.saleInfo || {};
-              const identifiers = v.industryIdentifiers || [];
-              const isbnObj = identifiers.find(function(i) { return i.type === 'ISBN_13'; }) ||
-                              identifiers.find(function(i) { return i.type === 'ISBN_10'; });
-              const isbn = isbnObj ? isbnObj.identifier : (isIsbn ? cleanIsbn : '');
-              const price = extractGoogleBooksPrice(s);
-
-              let thumb = v.imageLinks ? (v.imageLinks.thumbnail || v.imageLinks.smallThumbnail || '') : '';
-              if (thumb.indexOf('http://') === 0) thumb = thumb.replace('http://', 'https://');
-
-              return {
-                title: v.title || 'Untitled',
-                author: v.authors ? v.authors.join(', ') : 'Unknown Author',
-                isbn: isbn,
-                publisher: v.publisher || '',
-                year: v.publishedDate ? v.publishedDate.slice(0, 4) : '',
-                pages: v.pageCount || '',
-                cover: thumb,
-                price: price,
-                priceSource: price > 0 ? 'US List Price' : ''
-              };
-            });
-          }
-        }
-
-        if (mergedItems.length === 0 && olRes.status === 'fulfilled' && olRes.value.ok) {
-          const olData = await olRes.value.json();
-          if (olData.docs && olData.docs.length > 0) {
-            mergedItems = olData.docs.map(function(doc) {
-              const isbn = (doc.isbn && doc.isbn[0]) || (isIsbn ? cleanIsbn : '');
-              const cover = doc.cover_i
-                ? ('https://covers.openlibrary.org/b/id/' + doc.cover_i + '-L.jpg')
-                : (isbn ? ('https://covers.openlibrary.org/b/isbn/' + isbn + '-L.jpg') : '');
-              return {
-                title: doc.title || 'Untitled',
-                author: doc.author_name ? doc.author_name.join(', ') : 'Unknown Author',
-                isbn: isbn,
-                publisher: doc.publisher ? doc.publisher[0] : '',
-                year: doc.first_publish_year || '',
-                pages: doc.number_of_pages_median || '',
-                cover: cover,
-                price: 0,
-                priceSource: ''
-              };
-            });
-          }
-        }
+        const lookup = await lookupBookMetadata(q);
+        const mergedItems = lookup.items;
 
         if (mergedItems.length === 0) {
           resultsBox.innerHTML = '<div class="text-xs text-red-700 py-1">No matching books found. You can enter details manually below.</div>';
@@ -1268,7 +1417,7 @@
             '</button>';
           }).join('');
 
-          if (isIsbn) {
+          if (lookup.isIsbn) {
             await applyLookupDoc(0);
           }
         }
@@ -1278,6 +1427,19 @@
         btn.textContent = 'Search API';
         btn.disabled = false;
       }
+    }
+
+    async function resolveBestPrice(item) {
+      if (item.price && item.price > 0) {
+        return { price: item.price, source: item.priceSource || 'US List Price' };
+      }
+      const altPrice = await fetchCrossEditionPrice(item.title, item.author);
+      if (altPrice > 0) {
+        return { price: altPrice, source: 'Edition List Price' };
+      }
+      const pageCount = parseInt(item.pages, 10) || 250;
+      const fallback = pageCount > 400 ? 27.99 : (pageCount > 260 ? 19.99 : 16.99);
+      return { price: fallback, source: 'Est. Retail Value' };
     }
 
     async function applyLookupDoc(idx) {
@@ -1299,54 +1461,38 @@
 
       const badge = document.getElementById('priceLookupBadge');
       badge.classList.remove('hidden');
+      badge.textContent = 'Checking editions...';
 
-      let resolvedPrice = item.price;
-      let sourceLabel = item.priceSource;
-
-      if (!resolvedPrice || resolvedPrice <= 0) {
-        badge.textContent = 'Checking editions...';
-        const altPrice = await fetchCrossEditionPrice(item.title, item.author);
-        if (altPrice > 0) {
-          resolvedPrice = altPrice;
-          sourceLabel = 'Edition List Price';
-        } else {
-          const pageCount = parseInt(item.pages, 10) || 250;
-          resolvedPrice = pageCount > 400 ? 27.99 : (pageCount > 260 ? 19.99 : 16.99);
-          sourceLabel = 'Est. Retail Value';
-        }
-      }
-
-      badge.textContent = sourceLabel;
-      document.getElementById('fieldCurrentValue').value = resolvedPrice.toFixed(2);
+      const priced = await resolveBestPrice(item);
+      badge.textContent = priced.source;
+      document.getElementById('fieldCurrentValue').value = priced.price.toFixed(2);
       if (!document.getElementById('fieldPurchasePrice').value) {
-        document.getElementById('fieldPurchasePrice').value = resolvedPrice.toFixed(2);
+        document.getElementById('fieldPurchasePrice').value = priced.price.toFixed(2);
       }
-      showToast('Auto-filled: ' + sourceLabel + ' ($' + resolvedPrice.toFixed(2) + ')');
+      showToast('Auto-filled: ' + priced.source + ' ($' + priced.price.toFixed(2) + ')');
     }
 
-    // HD CAMERA BARCODE SCANNER (1080P + CONTINUOUS AUTOFOCUS + ZOOM + EAN-13)
-    function openScannerModal(fromBookModal) {
-      returnToBookModalAfterScan = Boolean(fromBookModal);
+    // SHARED HD CAMERA ENGINE (USED BY BOTH SINGLE & BATCH SCANNERS)
+    function startCameraInstance(elementId, zoomBtnId, statusElId, onBarcodeDetected) {
       scannerZoomed = false;
-      const zoomBtn = document.getElementById('btnScannerZoom');
+      const zoomBtn = document.getElementById(zoomBtnId);
       if (zoomBtn) {
         zoomBtn.classList.add('hidden');
         zoomBtn.textContent = '2x Zoom: Off';
       }
 
-      document.getElementById('scannerModal').classList.remove('hidden');
-      document.getElementById('scannerStatus').textContent = 'Starting HD camera...';
-
       if (typeof Html5Qrcode === 'undefined') {
-        document.getElementById('scannerStatus').textContent = 'Barcode library unavailable offline.';
+        document.getElementById(statusElId).textContent = 'Barcode library unavailable offline.';
         return;
       }
+
+      stopActiveCamera();
 
       const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
         ? [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8]
         : undefined;
 
-      html5QrCode = new Html5Qrcode('reader', {
+      html5QrCode = new Html5Qrcode(elementId, {
         formatsToSupport: formats,
         useBarCodeDetectorIfSupported: true,
         verbose: false
@@ -1367,26 +1513,31 @@
       html5QrCode.start(
         { facingMode: 'environment' },
         config,
-        function(decodedText) {
-          closeScannerModal();
-          if (!returnToBookModalAfterScan) {
-            openBookModal();
-          }
-          document.getElementById('lookupQuery').value = decodedText;
-          lookupBookOnline(decodedText);
-        },
+        onBarcodeDetected,
         function() {}
       ).then(function() {
-        document.getElementById('scannerStatus').textContent = 'Hold barcode 6–8 inches away. Tap 2x Zoom for small print.';
-        setTimeout(applyScannerCameraEnhancements, 400);
+        document.getElementById(statusElId).textContent = 'Hold barcode 6–8 inches away inside the box.';
+        setTimeout(function() {
+          applyScannerCameraEnhancements(elementId, zoomBtnId);
+        }, 400);
       }).catch(function() {
-        document.getElementById('scannerStatus').textContent = 'Camera access denied or unavailable. Ensure HTTPS is active.';
+        document.getElementById(statusElId).textContent = 'Camera access denied or unavailable. Ensure HTTPS is active.';
       });
     }
 
-    function applyScannerCameraEnhancements() {
+    function stopActiveCamera() {
+      if (html5QrCode) {
+        const instance = html5QrCode;
+        html5QrCode = null;
+        instance.stop().then(function() {
+          instance.clear();
+        }).catch(function() {});
+      }
+    }
+
+    function applyScannerCameraEnhancements(elementId, zoomBtnId) {
       try {
-        const videoEl = document.querySelector('#reader video');
+        const videoEl = document.querySelector('#' + elementId + ' video');
         if (!videoEl || !videoEl.srcObject) return;
         const track = videoEl.srcObject.getVideoTracks()[0];
         if (!track || !track.getCapabilities) return;
@@ -1397,7 +1548,7 @@
           advanced.push({ focusMode: 'continuous' });
         }
         if (caps.zoom && caps.zoom.max >= 2) {
-          const zoomBtn = document.getElementById('btnScannerZoom');
+          const zoomBtn = document.getElementById(zoomBtnId);
           if (zoomBtn) zoomBtn.classList.remove('hidden');
           const initialZoom = Math.min(1.5, caps.zoom.max);
           advanced.push({ zoom: initialZoom });
@@ -1408,9 +1559,9 @@
       } catch (e) {}
     }
 
-    function toggleScannerZoom() {
+    function toggleScannerZoom(elementId, zoomBtnId) {
       try {
-        const videoEl = document.querySelector('#reader video');
+        const videoEl = document.querySelector('#' + elementId + ' video');
         if (!videoEl || !videoEl.srcObject) return;
         const track = videoEl.srcObject.getVideoTracks()[0];
         const caps = track.getCapabilities ? track.getCapabilities() : {};
@@ -1419,13 +1570,13 @@
         scannerZoomed = !scannerZoomed;
         const targetZoom = scannerZoomed ? Math.min(2.2, caps.zoom.max) : Math.min(1.5, caps.zoom.max);
         track.applyConstraints({ advanced: [{ zoom: targetZoom }] }).catch(function() {});
-        document.getElementById('btnScannerZoom').textContent = scannerZoomed ? '2x Zoom: On' : '2x Zoom: Off';
+        document.getElementById(zoomBtnId).textContent = scannerZoomed ? '2x Zoom: On' : '2x Zoom: Off';
       } catch (e) {}
     }
 
-    function refocusScannerCamera() {
+    function refocusScannerCamera(elementId) {
       try {
-        const videoEl = document.querySelector('#reader video');
+        const videoEl = document.querySelector('#' + elementId + ' video');
         if (!videoEl || !videoEl.srcObject) return;
         const track = videoEl.srcObject.getVideoTracks()[0];
         if (track && track.applyConstraints) {
@@ -1435,13 +1586,220 @@
       } catch (e) {}
     }
 
+    // SINGLE SCANNER MODAL
+    function openScannerModal(fromBookModal) {
+      returnToBookModalAfterScan = Boolean(fromBookModal);
+      document.getElementById('scannerModal').classList.remove('hidden');
+      document.getElementById('scannerStatus').textContent = 'Starting HD camera...';
+
+      startCameraInstance('reader', 'btnScannerZoom', 'scannerStatus', function(decodedText) {
+        closeScannerModal();
+        if (!returnToBookModalAfterScan) {
+          openBookModal();
+        }
+        document.getElementById('lookupQuery').value = decodedText;
+        lookupBookOnline(decodedText);
+      });
+    }
+
     function closeScannerModal() {
       document.getElementById('scannerModal').classList.add('hidden');
-      if (html5QrCode) {
-        html5QrCode.stop().then(function() {
-          html5QrCode.clear();
-        }).catch(function() {});
-        html5QrCode = null;
+      stopActiveCamera();
+    }
+
+    // BATCH SCANNER WORKFLOW
+    function setBatchShelf(val) {
+      document.getElementById('batchShelfInput').value = val;
+    }
+
+    function renderBatchCategoryChips() {
+      const wrap = document.getElementById('batchCategoryChips');
+      wrap.innerHTML = categories.map(function(cat) {
+        const active = batchSelectedCategories.has(cat);
+        const btnClass = active
+          ? 'bg-[#243e2f] text-white border-[#243e2f]'
+          : 'bg-white text-[#1f2421] border-[#d6ccb4] hover:border-[#243e2f]';
+        return '<button type="button" data-cat="' + escapeHtml(cat) + '" onclick="toggleBatchCategory(this.getAttribute(\'data-cat\'))" ' +
+          'class="px-2.5 py-1 rounded-lg text-xs font-medium border transition flex items-center gap-1 ' + btnClass + '">' +
+          '<span>' + (active ? '✓' : '+') + '</span>' +
+          '<span>' + escapeHtml(cat) + '</span>' +
+          '</button>';
+      }).join('');
+    }
+
+    function toggleBatchCategory(cat) {
+      if (batchSelectedCategories.has(cat)) {
+        batchSelectedCategories.delete(cat);
+      } else {
+        batchSelectedCategories.add(cat);
+      }
+      renderBatchCategoryChips();
+    }
+
+    function openBatchModal() {
+      stopActiveCamera();
+      batchSessionBooks = [];
+      batchLastScannedCode = '';
+      batchLastScanTime = 0;
+      batchProcessingLock = false;
+
+      document.getElementById('batchSetupPanel').classList.remove('hidden');
+      document.getElementById('batchActivePanel').classList.add('hidden');
+      document.getElementById('batchFlashBanner').classList.add('hidden');
+      document.getElementById('btnUndoBatch').classList.add('hidden');
+      renderBatchCategoryChips();
+      renderBatchSessionList();
+      document.getElementById('batchModal').classList.remove('hidden');
+    }
+
+    function closeBatchModal() {
+      document.getElementById('batchModal').classList.add('hidden');
+      stopActiveCamera();
+    }
+
+    function showBatchBanner(text, isWarning) {
+      const banner = document.getElementById('batchFlashBanner');
+      banner.textContent = text;
+      banner.className = isWarning
+        ? 'absolute bottom-2 left-2 right-2 px-3 py-2 rounded-lg bg-[#b45309]/95 text-white text-xs font-semibold shadow-lg text-center'
+        : 'absolute bottom-2 left-2 right-2 px-3 py-2 rounded-lg bg-[#166534]/95 text-white text-xs font-semibold shadow-lg text-center';
+      banner.classList.remove('hidden');
+      clearTimeout(banner._timer);
+      banner._timer = setTimeout(function() {
+        banner.classList.add('hidden');
+      }, 2400);
+    }
+
+    function renderBatchSessionList() {
+      document.getElementById('batchCountBadge').textContent = batchSessionBooks.length;
+      const undoBtn = document.getElementById('btnUndoBatch');
+      if (batchSessionBooks.length > 0) {
+        undoBtn.classList.remove('hidden');
+      } else {
+        undoBtn.classList.add('hidden');
+      }
+
+      const listEl = document.getElementById('batchSessionList');
+      if (batchSessionBooks.length === 0) {
+        listEl.innerHTML = '<div class="text-[#646e68] italic py-2 text-center">No books scanned yet...</div>';
+        return;
+      }
+
+      listEl.innerHTML = batchSessionBooks.map(function(b, idx) {
+        const num = batchSessionBooks.length - idx;
+        return '<div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#f7f3eb] border border-[#e5dec9]">' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="font-bold text-[#1f2421] truncate">#' + num + ' • ' + escapeHtml(b.title) + '</div>' +
+            '<div class="text-[11px] text-[#646e68] truncate">' + escapeHtml(b.author) + ' • ISBN: ' + escapeHtml(b.isbn) + '</div>' +
+          '</div>' +
+          '<span class="font-bold text-[#243e2f] whitespace-nowrap">$' + Number(b.currentValue || 0).toFixed(2) + '</span>' +
+        '</div>';
+      }).join('');
+    }
+
+    function undoLastBatchBook() {
+      if (batchSessionBooks.length === 0) return;
+      const removed = batchSessionBooks.shift();
+      books = books.filter(function(b) { return b.id !== removed.id; });
+      saveState();
+      renderCategoryBar();
+      refreshShelfOptions();
+      renderLibrary();
+      renderBatchSessionList();
+      showToast('Removed "' + removed.title + '"');
+    }
+
+    function startBatchScanning() {
+      const shelf = document.getElementById('batchShelfInput').value.trim() || 'Home';
+      document.getElementById('batchActiveLocationLabel').textContent = shelf;
+      document.getElementById('batchSetupPanel').classList.add('hidden');
+      document.getElementById('batchActivePanel').classList.remove('hidden');
+      document.getElementById('batchScannerStatus').textContent = 'Starting HD continuous camera...';
+
+      startCameraInstance('batchReader', 'btnBatchZoom', 'batchScannerStatus', function(decodedText) {
+        handleBatchBarcode(decodedText);
+      });
+    }
+
+    async function handleBatchBarcode(rawCode) {
+      const code = String(rawCode || '').trim();
+      if (!code) return;
+
+      const now = Date.now();
+      // Cooldown prevents double-scanning the exact same barcode while moving the book away
+      if (code === batchLastScannedCode && (now - batchLastScanTime) < 2800) {
+        return;
+      }
+      if (batchProcessingLock) return;
+
+      batchProcessingLock = true;
+      batchLastScannedCode = code;
+      batchLastScanTime = now;
+
+      const skipDupes = document.getElementById('batchSkipDuplicates').checked;
+      const cleanCode = code.replace(/[^0-9Xx]/g, '');
+      const existing = books.find(function(b) {
+        return (b.isbn || '').replace(/[^0-9Xx]/g, '') === cleanCode;
+      });
+
+      if (existing && skipDupes) {
+        playScanBeep(true);
+        showBatchBanner('Skipped duplicate: "' + existing.title + '" already in library', true);
+        batchProcessingLock = false;
+        return;
+      }
+
+      playScanBeep(false);
+      showBatchBanner('Scanned ' + code + ' — fetching details...', false);
+
+      try {
+        const lookup = await lookupBookMetadata(code);
+        const match = lookup.items && lookup.items.length > 0 ? lookup.items[0] : null;
+
+        const title = match ? match.title : ('Book (ISBN ' + code + ')');
+        const author = match ? match.author : 'Unknown Author';
+        const priced = match
+          ? await resolveBestPrice(match)
+          : { price: 16.99, source: 'Est. Retail Value' };
+
+        const shelf = document.getElementById('batchShelfInput').value.trim() || 'Home';
+        const buyStatus = document.getElementById('batchBuyStatus').value || 'OWNED';
+
+        const newBook = {
+          id: 'bk-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+          title: title,
+          author: author,
+          isbn: (match && match.isbn) ? match.isbn : code,
+          publisher: match ? match.publisher : '',
+          year: match ? match.year : '',
+          pages: match ? match.pages : '',
+          cover: match ? match.cover : '',
+          categories: Array.from(batchSelectedCategories),
+          shelf: shelf,
+          isLoaned: false,
+          borrower: '',
+          loanDate: '',
+          dueDate: '',
+          purchasePrice: priced.price,
+          currentValue: priced.price,
+          buyStatus: buyStatus,
+          rating: 4,
+          notes: 'Added via Batch Scan (' + priced.source + ')'
+        };
+
+        books.unshift(newBook);
+        batchSessionBooks.unshift(newBook);
+        saveState();
+        refreshShelfOptions();
+        renderCategoryBar();
+        renderLibrary();
+        renderBatchSessionList();
+
+        showBatchBanner('✓ Added: ' + title + ' ($' + priced.price.toFixed(2) + ')', false);
+      } catch (err) {
+        showBatchBanner('Error looking up ' + code + ' — try again', true);
+      } finally {
+        batchProcessingLock = false;
       }
     }
 
