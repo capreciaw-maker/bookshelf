@@ -376,7 +376,7 @@
     </div>
   </div>
 
-  <!-- BARCODE SCANNER MODAL -->
+  <!-- HD BARCODE SCANNER MODAL -->
   <div id="scannerModal" class="fixed inset-0 z-50 hidden modal-backdrop flex items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden border border-[#e5dec9]">
       <div class="px-4 py-3 bg-[#243e2f] text-[#f4ebd9] flex items-center justify-between">
@@ -388,9 +388,19 @@
         </button>
       </div>
       <div class="p-4 text-center">
-        <div id="reader" class="w-full rounded-xl overflow-hidden bg-black min-h-[240px]"></div>
-        <p id="scannerStatus" class="text-xs text-[#646e68] mt-3">Point your phone camera at the back-cover ISBN barcode.</p>
-        <button type="button" onclick="closeScannerModal()" class="mt-3 px-4 py-2 rounded-xl bg-[#f4ebd9] text-[#243e2f] text-xs font-semibold">Close Camera</button>
+        <div id="reader" class="w-full rounded-xl overflow-hidden bg-black min-h-[260px]"></div>
+        <p id="scannerStatus" class="text-xs text-[#646e68] mt-3">Hold the ISBN barcode 6–8 inches from the camera inside the box.</p>
+        <div class="mt-3 flex items-center justify-center gap-2">
+          <button type="button" id="btnScannerZoom" onclick="toggleScannerZoom()" class="hidden px-3.5 py-2 rounded-xl bg-[#243e2f] text-white text-xs font-semibold">
+            2x Zoom: Off
+          </button>
+          <button type="button" onclick="refocusScannerCamera()" class="px-3.5 py-2 rounded-xl bg-[#f4ebd9] border border-[#d6ccb4] text-[#243e2f] text-xs font-semibold">
+            Refocus
+          </button>
+          <button type="button" onclick="closeScannerModal()" class="px-3.5 py-2 rounded-xl bg-gray-100 text-[#1f2421] text-xs font-semibold">
+            Close
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -547,6 +557,7 @@
     let html5QrCode = null;
     let returnToBookModalAfterScan = false;
     let pendingDeleteBookId = null;
+    let scannerZoomed = false;
 
     function escapeHtml(str) {
       return String(str == null ? '' : str)
@@ -1256,21 +1267,49 @@
       showToast('Book details & pricing auto-filled');
     }
 
-    // CAMERA BARCODE SCANNER
+    // HD CAMERA BARCODE SCANNER (1080P + CONTINUOUS AUTOFOCUS + ZOOM + EAN-13)
     function openScannerModal(fromBookModal) {
       returnToBookModalAfterScan = Boolean(fromBookModal);
+      scannerZoomed = false;
+      const zoomBtn = document.getElementById('btnScannerZoom');
+      if (zoomBtn) {
+        zoomBtn.classList.add('hidden');
+        zoomBtn.textContent = '2x Zoom: Off';
+      }
+
       document.getElementById('scannerModal').classList.remove('hidden');
-      document.getElementById('scannerStatus').textContent = 'Starting camera...';
+      document.getElementById('scannerStatus').textContent = 'Starting HD camera...';
 
       if (typeof Html5Qrcode === 'undefined') {
         document.getElementById('scannerStatus').textContent = 'Barcode library unavailable offline.';
         return;
       }
 
-      html5QrCode = new Html5Qrcode('reader');
+      const formats = (typeof Html5QrcodeSupportedFormats !== 'undefined')
+        ? [Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8]
+        : undefined;
+
+      html5QrCode = new Html5Qrcode('reader', {
+        formatsToSupport: formats,
+        useBarCodeDetectorIfSupported: true,
+        verbose: false
+      });
+
+      const config = {
+        fps: 15,
+        qrbox: { width: 280, height: 110 },
+        aspectRatio: 1.333334,
+        videoConstraints: {
+          facingMode: { ideal: 'environment' },
+          width: { min: 1280, ideal: 1920 },
+          height: { min: 720, ideal: 1080 },
+          focusMode: { ideal: 'continuous' }
+        }
+      };
+
       html5QrCode.start(
         { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 250, height: 130 } },
+        config,
         function(decodedText) {
           closeScannerModal();
           if (!returnToBookModalAfterScan) {
@@ -1280,9 +1319,63 @@
           lookupBookOnline(decodedText);
         },
         function() {}
-      ).catch(function() {
-        document.getElementById('scannerStatus').textContent = 'Camera access denied or unavailable. Ensure HTTPS is active (e.g. GitHub Pages).';
+      ).then(function() {
+        document.getElementById('scannerStatus').textContent = 'Hold barcode 6–8 inches away. Tap 2x Zoom for small print.';
+        setTimeout(applyScannerCameraEnhancements, 400);
+      }).catch(function() {
+        document.getElementById('scannerStatus').textContent = 'Camera access denied or unavailable. Ensure HTTPS is active.';
       });
+    }
+
+    function applyScannerCameraEnhancements() {
+      try {
+        const videoEl = document.querySelector('#reader video');
+        if (!videoEl || !videoEl.srcObject) return;
+        const track = videoEl.srcObject.getVideoTracks()[0];
+        if (!track || !track.getCapabilities) return;
+        const caps = track.getCapabilities();
+        const advanced = [];
+
+        if (caps.focusMode && caps.focusMode.indexOf('continuous') !== -1) {
+          advanced.push({ focusMode: 'continuous' });
+        }
+        if (caps.zoom && caps.zoom.max >= 2) {
+          const zoomBtn = document.getElementById('btnScannerZoom');
+          if (zoomBtn) zoomBtn.classList.remove('hidden');
+          const initialZoom = Math.min(1.5, caps.zoom.max);
+          advanced.push({ zoom: initialZoom });
+        }
+        if (advanced.length > 0) {
+          track.applyConstraints({ advanced: advanced }).catch(function() {});
+        }
+      } catch (e) {}
+    }
+
+    function toggleScannerZoom() {
+      try {
+        const videoEl = document.querySelector('#reader video');
+        if (!videoEl || !videoEl.srcObject) return;
+        const track = videoEl.srcObject.getVideoTracks()[0];
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (!caps.zoom) return;
+
+        scannerZoomed = !scannerZoomed;
+        const targetZoom = scannerZoomed ? Math.min(2.2, caps.zoom.max) : Math.min(1.5, caps.zoom.max);
+        track.applyConstraints({ advanced: [{ zoom: targetZoom }] }).catch(function() {});
+        document.getElementById('btnScannerZoom').textContent = scannerZoomed ? '2x Zoom: On' : '2x Zoom: Off';
+      } catch (e) {}
+    }
+
+    function refocusScannerCamera() {
+      try {
+        const videoEl = document.querySelector('#reader video');
+        if (!videoEl || !videoEl.srcObject) return;
+        const track = videoEl.srcObject.getVideoTracks()[0];
+        if (track && track.applyConstraints) {
+          track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function() {});
+          showToast('Refocusing lens...');
+        }
+      } catch (e) {}
     }
 
     function closeScannerModal() {
